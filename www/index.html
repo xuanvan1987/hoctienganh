@@ -1,4 +1,39 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!doctype html><html lang="vi"><head>
+<script>
+/* APK Android: WebView không có speechSynthesis, nên chuyển sang bộ đọc giọng nói của máy. */
+(()=>{
+const C=window.Capacitor;
+if(window.speechSynthesis||!C||!C.isNativePlatform())return;
+const tts=()=>C.Plugins.TextToSpeech;
+let queue=[],cur=null;
+window.SpeechSynthesisUtterance=function(text){this.text=String(text);this.lang='';this.rate=1;this.pitch=1;this.volume=1;this.voice=null;this.onend=null;this.onerror=null};
+const fire=(f,e)=>{if(f)setTimeout(()=>f(e),0)};
+function run(){
+  if(cur||!queue.length)return;
+  const u=cur=queue.shift();
+  let tries=0,lang=u.lang||'en-US';
+  const go=()=>{
+    if(cur!==u)return;
+    tts().speak({text:u.text,lang,rate:u.rate,pitch:u.pitch,volume:u.volume}).then(()=>{
+      if(cur!==u)return;cur=null;fire(u.onend,{});run();
+    }).catch(err=>{
+      if(cur!==u)return;
+      const m=String(err&&err.message||err);
+      if(/initialized/i.test(m)&&tries++<10){setTimeout(go,300);return}
+      if(/language/i.test(m)&&lang!=='en-US'){lang='en-US';go();return}
+      console.warn('TTS:',m);cur=null;fire(u.onerror,{error:'synthesis-failed'});run();
+    });
+  };
+  go();
+}
+window.speechSynthesis={
+  speak(u){queue.push(u);run()},
+  cancel(){const old=(cur?[cur]:[]).concat(queue);cur=null;queue=[];if(old.length){tts().stop().catch(()=>{});old.forEach(u=>fire(u.onerror,{error:'interrupted'}))}},
+  getVoices(){return[]},
+  addEventListener(){},removeEventListener(){}
+};
+})();
+</script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Study League</title>
 <meta name="claude:search" content="Khung giao diện ứng dụng học từ vựng với thanh điều hướng dưới cùng gồm bốn mục: Bài học, Xếp hạng, Từ vựng, Cài đặt. Bấm để chuyển mục, phần Cài đặt có biểu mẫu tài khoản, cấp bậc học và kỹ năng rèn luyện.">
 <style>
